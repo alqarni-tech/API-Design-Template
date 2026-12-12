@@ -1,164 +1,140 @@
-# API Design Template
+<div align="center">
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen)](https://github.com/your-github-username/API-Design-Template/actions)
-[![Tests](https://img.shields.io/badge/tests-passing-brightgreen)](https://github.com/your-github-username/API-Design-Template/actions)
-[![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://codecov.io/gh/your-github-username/API-Design-Template)
-<!-- Update badge URLs for your actual CI/CD and coverage provider -->
+<img src="docs/images/hero.svg" alt="API Design Template" width="100%"/>
 
-A comprehensive .NET 8 API template featuring JWT authentication, role-based authorization, API versioning, rate limiting, and Swagger documentation.
+</div>
 
-## Features
+![.NET 9](https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet&logoColor=white)
+![Auth](https://img.shields.io/badge/auth-JWT%20Bearer-0ea5e9)
+![Status](https://img.shields.io/badge/status-template%20in%20progress-f59e0b)
 
-- **JWT Authentication**: Secure token-based authentication
-- **Role-Based Authorization**: Admin and User roles with protected endpoints
-- **API Versioning**: Built-in versioning support with URL-based versioning
-- **Rate Limiting**: Configurable rate limiting to prevent abuse
-- **Swagger Documentation**: Interactive API documentation with JWT support
-- **Clean Architecture**: Separation of concerns with Core, Application, Infrastructure layers
-- **Entity Framework Core**: In-memory database for development
-- **SOLID Principles**: Well-structured, maintainable code
+A template for a well-structured ASP.NET Core Web API: layered projects, JWT bearer authentication, role-based authorization, API versioning, rate limiting and Swagger. It is meant as a design reference and a starting point for new APIs.
 
-## Project Structure
+> **Status.** The code is a work in progress. Authentication endpoints and the layered structure are in place, but some items need finishing before real use. See [Known gaps](#known-gaps) and read them before relying on this template.
+
+<img src="docs/images/sec-features.svg" alt="Features" width="100%"/>
+
+<img src="docs/images/request-flow.svg" alt="Request pipeline: rate limiter, JWT authentication, controller, service and repository" width="100%"/>
+
+| Feature | Implementation |
+|---|---|
+| Authentication | JWT bearer tokens (HMAC SHA-256) issued on register and login |
+| Password storage | BCrypt hashing (`BCrypt.Net-Next`) |
+| Authorization | `[Authorize]` on user endpoints; `Admin` role required for the admin route |
+| Rate limiting | Global fixed-window limiter, 100 requests per minute, partitioned by user name or host |
+| Versioning | API versioning registered with a default of v1.0 |
+| Documentation | Swagger/OpenAPI with a Bearer security definition, served at the root in Development |
+| Architecture | Core, Application, Infrastructure and API projects |
+| Data | EF Core with the in-memory provider; unique indexes on username and email |
+
+<img src="docs/images/sec-project-structure.svg" alt="Project structure" width="100%"/>
 
 ```
 src/
-├── API.Design.Template/              # API Layer (Controllers, Program.cs)
-├── API.Design.Template.Application/  # Application Layer (Services, DTOs)
-├── API.Design.Template.Core/         # Core Layer (Entities, Interfaces)
-└── API.Design.Template.Infrastructure/ # Infrastructure Layer (DbContext, Repositories)
+  API.Design.Template/                 Controllers, Program.cs
+  API.Design.Template.Application/     AuthService (JWT, hashing)
+  API.Design.Template.Core/            User entity, IAuthService, IUserRepository
+  API.Design.Template.Infrastructure/  AppDbContext, UserRepository
+docs/                                  Architecture, sample data
+ci/build.yml                           CI workflow definition
 ```
 
-## Getting Started
+Architecture diagram: [docs/architecture.md](docs/architecture.md).
 
-### Prerequisites
+<img src="docs/images/sec-getting-started.svg" alt="Getting started" width="100%"/>
 
-- .NET 8 SDK
-- Visual Studio 2022 or VS Code
+**Prerequisites:** [.NET 9 SDK](https://dotnet.microsoft.com/download)
 
-### Installation
+```bash
+git clone https://github.com/alqarni-tech/API-Design-Template.git
+cd API-Design-Template
 
-1. Clone the repository
-2. Navigate to the project directory:
-   ```bash
-   cd SaaS-Starter-Solutions/API-Design-Template
-   ```
+dotnet restore API-Design-Template.sln
+dotnet run --project src/API.Design.Template/API.Design.Template.csproj
+```
 
-3. Restore dependencies:
-   ```bash
-   dotnet restore
-   ```
+The development profile listens on `http://localhost:5002` and `https://localhost:7110`. In Development, Swagger UI is served at the site root.
 
-4. Run the application:
-   ```bash
-   dotnet run --project src/API.Design.Template
-   ```
+<img src="docs/images/sec-endpoints.svg" alt="Endpoints" width="100%"/>
 
-5. Open your browser and navigate to `https://localhost:7001` to access Swagger UI
+**Authentication**
 
-## API Endpoints
+| Method | Route | Description |
+|---|---|---|
+| POST | `/api/auth/register` | Create a user (role `User`) and return a token |
+| POST | `/api/auth/login` | Verify credentials and return a token |
 
-### Authentication
+**Users** (require a valid token)
 
-- `POST /api/auth/register` - Register a new user
-- `POST /api/auth/login` - Login and get JWT token
+| Method | Route | Description |
+|---|---|---|
+| GET | `/api/user/profile` | Current user's profile |
+| PUT | `/api/user/profile` | Update the current user's email |
+| GET | `/api/user/admin/users` | Admin only. Currently returns a placeholder message |
 
-### User Management
+Register example:
 
-- `GET /api/user/profile` - Get current user profile (requires authentication)
-- `PUT /api/user/profile` - Update user profile (requires authentication)
-- `GET /api/user/admin/users` - Get all users (requires Admin role)
+```bash
+curl -X POST http://localhost:5002/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{ "username": "demo", "email": "demo@example.com", "password": "ChangeMe123!" }'
+```
 
-## Authentication
+Both auth endpoints return `token`, `refreshToken` and a `user` summary.
 
-The API uses JWT Bearer tokens for authentication. To access protected endpoints:
+<img src="docs/images/sec-authentication.svg" alt="Authentication" width="100%"/>
 
-1. Register or login to get a JWT token
-2. Include the token in the Authorization header:
-   ```
-   Authorization: Bearer <your-jwt-token>
-   ```
+Send the token in the `Authorization` header:
 
-## Configuration
+```
+Authorization: Bearer <your-jwt-token>
+```
 
-Key configuration settings in `appsettings.json`:
+Tokens carry the user id, username, email and role claims and expire after one hour.
+
+<img src="docs/images/sec-configuration.svg" alt="Configuration" width="100%"/>
+
+`src/API.Design.Template/appsettings.json`:
 
 ```json
 {
   "Jwt": {
-    "Secret": "YourSuperSecretKeyHere12345678901234567890",
+    "Secret": "<set a long random secret>",
     "Issuer": "API-Design-Template",
-    "Audience": "API-Design-Template-Users",
-    "ExpiryInHours": 1
-  },
-  "RateLimiting": {
-    "PermitLimit": 100,
-    "WindowInMinutes": 1
+    "Audience": "API-Design-Template-Users"
   }
 }
 ```
 
-## Development
+**Do not use the placeholder secret that ships in this repository.** Override it with a user secret or environment variable (for example `Jwt__Secret`) before running anywhere other than your own machine.
 
-### Adding New Endpoints
+<img src="docs/images/sec-known-gaps.svg" alt="Known gaps" width="100%"/>
 
-1. Create DTOs in the Application layer
-2. Add business logic in Application services
-3. Create controllers in the API layer
-4. Add repository methods if needed
+Be aware of these before building on the template:
 
-### Database
+- **Packages.** The project files reference BCrypt and the JWT bearer package, but the Swagger, API versioning and EF Core packages used in `Program.cs` and the Infrastructure project are not listed in the `.csproj` files. Add them if restore or build reports missing types. I could not run the .NET build to confirm.
+- **Token lifetime and rate limits are hard-coded** (1 hour, 100 per minute). The `ExpiryInHours` and `RateLimiting` values in `appsettings.json` are not read yet.
+- **Refresh tokens** are generated but not stored or validated, so there is no refresh endpoint yet.
+- **Admin accounts.** Registration always assigns the `User` role, and the admin listing endpoint is a placeholder.
+- **Default secret fallback.** If `Jwt:Secret` is missing, the code falls back to a built-in value. Remove this fallback for production.
+- **No tests** are included yet.
+- The repository also contains an unrelated `Microservice-With-Messaging.sln` and `src/Microservice.Messaging.API`, left over from another project.
 
-The project uses Entity Framework Core with an in-memory database for development. For production, update the connection string in `Program.cs`.
+<img src="docs/images/sec-extending-the-template.svg" alt="Extending the template" width="100%"/>
 
-## Testing
+1. Add entities and interfaces in **Core**.
+2. Add services in **Application**.
+3. Add repositories and mappings in **Infrastructure**; swap the in-memory provider for SQL Server or PostgreSQL.
+4. Add controllers in the **API** project and decorate them with `[Authorize]` as needed.
 
-Run the tests:
-```bash
-dotnet test
-```
+<img src="docs/images/sec-ci.svg" alt="CI" width="100%"/>
 
-## 🧪 Code Coverage & Static Analysis
+[`ci/build.yml`](ci/build.yml) defines build, test, publish, vulnerability scan and staging/production deploy stages (the deploy steps are placeholders). GitHub only runs workflows placed in `.github/workflows/`, so copy it there to activate it. It currently sets up .NET 8; change `DOTNET_VERSION` to `9.0.x` to match the projects.
 
-- **Code Coverage:**
-  - Use [Coverlet](https://github.com/coverlet-coverage/coverlet) for .NET code coverage.
-  - Example CI step:
-    ```yaml
-    - name: Test with coverage
-      run: dotnet test --collect:"XPlat Code Coverage"
-    - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v4
-      with:
-        files: ./TestResults/**/coverage.cobertura.xml
-    ```
-  - Update your pipeline to upload coverage reports to [Codecov](https://codecov.io/) or [Coveralls](https://coveralls.io/).
+<img src="docs/images/sec-author.svg" alt="Author" width="100%"/>
 
-- **Static Analysis:**
-  - Integrate [SonarQube](https://www.sonarqube.org/) or [dotnet format](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-format) in your CI for code quality.
-  - Example CI step:
-    ```yaml
-    - name: Run SonarQube analysis
-      run: dotnet sonarscanner begin ...
-    ```
-  - Add rules and quality gates as needed.
+Built and maintained by **Hussain Alqarni**, Solution Architect (.NET and SaaS), Jeddah, Saudi Arabia. Website: [hussain.sa](https://hussain.sa)
 
-<!-- Update your CI/CD pipeline to include these steps for best results. -->
+<img src="docs/images/sec-license.svg" alt="License" width="100%"/>
 
-## Deployment
-
-The project includes GitHub Actions CI/CD pipeline that:
-- Builds the solution
-- Runs tests
-- Publishes artifacts
-- Deploys to staging/production environments
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests
-5. Submit a pull request
-
-## License
-
-This project is licensed under the MIT License. 
+No license file has been added yet. Until one is, all rights are reserved by the author.
